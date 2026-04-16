@@ -1,0 +1,23 @@
+{
+  "name": "smoke-claude",
+  "version": "1.0.0",
+  "description": "Smoke Claude when it goes too slow 🚬",
+  "main": "main.js",
+  "bin": {
+    "smoke-claude": "./bin/smokeclaude.js"
+  },
+  "scripts": {
+    "start": "electron ."
+  },
+  "keywords": ["claude", "smoke", "electron", "fun"],
+  "author": "You",
+  "license": "MIT",
+  "dependencies": {
+    "koffi": "^2.9.0"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  },
+  "os": ["darwin", "win32"],
+  "preferGlobal": true
+}

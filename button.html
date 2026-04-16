@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      -webkit-app-region: drag;
+      user-select: none;
+    }
+
+    /* Glow canvas sits ON TOP of emoji */
+    #glow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    #btn {
+      position: fixed;
+      width: 100%; height: 100%;
+      background: transparent;
+      border: none;
+      font-size: 36px;
+      text-align: center;
+      line-height: 72px;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+      transition: transform 0.08s ease;
+      filter: drop-shadow(0 2px 6px rgba(0,0,0,0.35));
+      z-index: 5;
+    }
+
+    #btn:hover  { transform: scale(1.12); }
+    #btn:active { transform: scale(0.90); }
+  </style>
+</head>
+<body>
+  <canvas id="glow"></canvas>
+  <div id="btn" title="Hold to smoke · Drag to move · Right-click to quit">🚬</div>
+
+  <script>
+    const btn    = document.getElementById('btn');
+    const canvas = document.getElementById('glow');
+    const ctx    = canvas.getContext('2d');
+
+    function resize() {
+      canvas.width  = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    // Tip in LOCAL button window coords
+    // Must stay in sync with TIP = { dx: -20, dy: 16 } in overlay.html
+    // For a 72×72 window: center(36,36) + dx(-20) + dy(+16) = (16, 52)
+    const TIP_LOCAL = { x: 16, y: 52 };
+
+    // ── Tip glow drawn on top of the emoji ────────────────────────────────
+    let smokeActive = false;
+    let tipPhase    = 0;
+    let rafId       = null;
+
+    function drawGlow() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!smokeActive) { rafId = null; return; }
+
+      tipPhase += 0.07;
+      const { x, y } = TIP_LOCAL;
+      const pulse = 0.78 + 0.22 * Math.sin(tipPhase);
+
+      // Outer heat halo
+      const r1   = 22 * pulse;
+      const halo = ctx.createRadialGradient(x, y, 0, x, y, r1);
+      halo.addColorStop(0,   `rgba(255,160,40,${0.55 * pulse})`);
+      halo.addColorStop(0.5, `rgba(255,80,10,${0.25 * pulse})`);
+      halo.addColorStop(1,   'rgba(255,30,0,0)');
+      ctx.beginPath();
+      ctx.arc(x, y, r1, 0, Math.PI * 2);
+      ctx.fillStyle = halo;
+      ctx.fill();
+
+      // Bright hot core
+      const r2   = 6 * pulse;
+      const core = ctx.createRadialGradient(x, y, 0, x, y, r2);
+      core.addColorStop(0,   `rgba(255,255,210,0.98)`);
+      core.addColorStop(0.35,`rgba(255,180,50,0.9)`);
+      core.addColorStop(0.7, `rgba(255,80,10,0.5)`);
+      core.addColorStop(1,   'rgba(255,30,0,0)');
+      ctx.beginPath();
+      ctx.arc(x, y, r2, 0, Math.PI * 2);
+      ctx.fillStyle = core;
+      ctx.fill();
+
+      rafId = requestAnimationFrame(drawGlow);
+    }
+
+    window.buttonBridge.onSmokeState((active) => {
+      smokeActive = active;
+      if (active && !rafId) {
+        tipPhase = 0;
+        drawGlow();
+      } else if (!active) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    });
+
+    // ── Drag + hold-to-smoke ───────────────────────────────────────────────
+    let winOrigin    = null;
+    let dragOrigin   = null;
+    let didDrag      = false;
+    let holdTimer    = null;
+    let holdInterval = null;
+
+    function startSmoke() {
+      window.buttonBridge.triggerSmoke();
+      holdInterval = setInterval(() => window.buttonBridge.triggerSmoke(), 700);
+    }
+
+    function stopHold() {
+      clearTimeout(holdTimer);
+      clearInterval(holdInterval);
+      holdTimer = null;
+      holdInterval = null;
+    }
+
+    btn.addEventListener('pointerdown', async (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      btn.setPointerCapture(e.pointerId);
+
+      didDrag    = false;
+      dragOrigin = { x: e.screenX, y: e.screenY };
+      winOrigin  = await window.buttonBridge.getPos();
+
+      holdTimer = setTimeout(() => { if (!didDrag) startSmoke(); }, 120);
+    });
+
+    btn.addEventListener('pointermove', (e) => {
+      if (!dragOrigin) return;
+      const dx = e.screenX - dragOrigin.x;
+      const dy = e.screenY - dragOrigin.y;
+
+      if (!didDrag && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
+        didDrag = true;
+        stopHold();
+      }
+      if (didDrag) window.buttonBridge.moveWindow(winOrigin.x + dx, winOrigin.y + dy);
+    });
+
+    btn.addEventListener('pointerup', (e) => {
+      if (!dragOrigin) return;
+      if (!didDrag && !holdInterval) window.buttonBridge.triggerSmoke();
+      stopHold();
+      dragOrigin = null;
+      winOrigin  = null;
+      didDrag    = false;
+      btn.releasePointerCapture(e.pointerId);
+    });
+
+    // ── Right-click → quit menu ────────────────────────────────────────────
+    btn.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      window.buttonBridge.showContextMenu();
+    });
+  </script>
+</body>
+</html>
